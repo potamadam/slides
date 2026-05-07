@@ -1,0 +1,1747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Slide Interactions — v4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root {
+    --ink: #0a0a0a;
+    --paper: #f4f1ea;
+    --accent: #ff4d2e;
+    --accent-2: #2d4a3e;
+    --accent-3: #d4a574;
+    --accent-4: #4a6fa5;
+    --muted: #8a8578;
+    --line: #d6d1c4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Fraunces', serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ===== TOP BAR ===== */
+  .topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 1000;
+    background: var(--ink);
+    color: var(--paper);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+  }
+  .topbar .brand {
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+  .topbar .divider {
+    width: 1px; height: 18px; background: rgba(255,255,255,0.15);
+  }
+  .mode-switcher {
+    background: rgba(255,255,255,0.06);
+    border-radius: 100px;
+    padding: 3px;
+    display: flex;
+    gap: 2px;
+  }
+  .mode-switcher button {
+    background: transparent;
+    border: none;
+    color: var(--paper);
+    padding: 6px 12px;
+    border-radius: 100px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-family: inherit;
+    font-size: 10px;
+  }
+  .mode-switcher button.active { background: var(--accent); }
+
+  .slide-nav {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .slide-nav button {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: var(--paper);
+    width: 32px; height: 32px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    transition: all 0.15s;
+    position: relative;
+  }
+  .slide-nav button:hover { background: rgba(255,255,255,0.12); }
+  .slide-nav button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .slide-nav button.is-recap { font-size: 14px; }
+  .slide-nav button .type-mark {
+    position: absolute;
+    top: 2px; right: 2px;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+  }
+  .slide-nav button .type-mark.word { background: var(--accent-3); }
+  .slide-nav button .type-mark.vote { background: var(--accent-4); }
+
+  body { padding-top: 52px; }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .slide-container {
+    width: 100%;
+    min-height: calc(100vh - 52px);
+    padding: 40px 56px;
+    position: relative;
+  }
+
+  .slide-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .phase-pill {
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    font-family: 'JetBrains Mono', monospace;
+    text-transform: uppercase;
+  }
+  .phase-pill.collecting { background: var(--accent); color: var(--paper); }
+  .phase-pill.locked { background: var(--muted); color: var(--paper); }
+  .phase-pill.revealed { background: var(--accent-2); color: var(--paper); }
+  .phase-pill.pending { background: var(--line); color: var(--ink); }
+
+  .slide-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: clamp(32px, 4.5vw, 56px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 32px;
+    max-width: 90%;
+  }
+  .slide-title em {
+    font-style: italic;
+    color: var(--accent);
+    font-weight: 400;
+  }
+
+  .presenter-grid {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: 48px;
+    align-items: start;
+  }
+
+  .display-area {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 32px;
+    min-height: 460px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .join-panel {
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 4px;
+    padding: 22px;
+    text-align: center;
+  }
+  .join-panel .label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    opacity: 0.5;
+    margin-bottom: 8px;
+  }
+  .join-panel .url {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    margin-bottom: 14px;
+    color: var(--accent);
+  }
+  .join-panel .qr-box {
+    background: white;
+    padding: 10px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 14px;
+  }
+  .join-panel .code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+  }
+  .join-panel .stat {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255,255,255,0.15);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+  .join-panel .stat strong { color: var(--accent); font-weight: 700; }
+
+  /* ===== HOLDING ===== */
+  .holding {
+    height: 460px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 18px;
+  }
+  .holding .big-number {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: clamp(120px, 18vw, 200px);
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .holding .big-number.bump { animation: bump 0.5s; }
+  @keyframes bump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.08); color: var(--accent); }
+    100% { transform: scale(1); }
+  }
+  .holding .label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .holding .pulse-dots {
+    display: flex; gap: 6px;
+  }
+  .holding .pulse-dots span {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: dot-pulse 1.4s infinite;
+  }
+  .holding .pulse-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .holding .pulse-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dot-pulse {
+    0%, 100% { opacity: 0.3; transform: scale(0.8); }
+    50% { opacity: 1; transform: scale(1.2); }
+  }
+  .holding.locked .pulse-dots { display: none; }
+  .holding.locked .label::before { content: '✕  '; color: var(--muted); }
+
+  /* ===== WORD CLOUD ===== */
+  .word-cloud {
+    width: 100%;
+    height: 460px;
+    position: relative;
+  }
+  .word {
+    position: absolute;
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    color: var(--ink);
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    animation: wordReveal 0.7s forwards cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes wordReveal {
+    from { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+    to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  }
+
+  /* ===== VOTE BARS ===== */
+  .vote-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 16px 0;
+  }
+  .vote-bar {
+    display: grid;
+    grid-template-columns: 60px 1fr 80px;
+    gap: 16px;
+    align-items: center;
+    opacity: 0;
+    animation: barReveal 0.5s forwards;
+  }
+  @keyframes barReveal {
+    from { opacity: 0; transform: translateX(-12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .vote-bar .letter {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 44px;
+    line-height: 1;
+    text-align: center;
+  }
+  .vote-bar .bar-track {
+    height: 52px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    position: relative;
+    overflow: hidden;
+  }
+  .vote-bar .bar-fill {
+    height: 100%;
+    background: var(--accent);
+    width: 0;
+    transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .vote-bar .bar-label {
+    position: absolute;
+    left: 16px; top: 50%;
+    transform: translateY(-50%);
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 17px;
+    z-index: 2;
+    white-space: nowrap;
+  }
+  .vote-bar .count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+  }
+  .vote-bar .count .pct {
+    font-size: 11px;
+    color: var(--muted);
+    display: block;
+    letter-spacing: 0.1em;
+  }
+  .vote-bar.rank-1 .letter { color: var(--accent); }
+  .vote-bar.rank-1 .bar-fill { background: var(--accent); }
+  .vote-bar.rank-2 .bar-fill { background: var(--accent-2); }
+  .vote-bar.rank-3 .bar-fill { background: var(--muted); }
+
+  /* ===== VOTE AWAITING — choices visible, results hidden ===== */
+  .vote-awaiting {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .vote-awaiting-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .vote-awaiting-header .live-count {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 56px;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .vote-awaiting-header .live-count.bump { animation: bump 0.5s; }
+  .vote-awaiting-header .live-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: right;
+  }
+  .vote-awaiting-header .live-meta strong {
+    display: block;
+    color: var(--accent);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .vote-awaiting.locked .live-meta strong { color: var(--muted); }
+  .vote-awaiting-header .live-meta .dots {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .vote-awaiting-header .live-meta .dots span {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: dot-pulse 1.4s infinite;
+  }
+  .vote-awaiting-header .live-meta .dots span:nth-child(2) { animation-delay: 0.2s; }
+  .vote-awaiting-header .live-meta .dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  .vote-awaiting-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    flex: 1;
+    justify-content: center;
+  }
+  .awaiting-row {
+    display: grid;
+    grid-template-columns: 60px 1fr 60px;
+    gap: 16px;
+    align-items: center;
+  }
+  .awaiting-row .letter {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 44px;
+    line-height: 1;
+    text-align: center;
+    color: var(--ink);
+  }
+  .awaiting-row .pseudo-track {
+    height: 52px;
+    background: var(--paper);
+    border: 1px dashed var(--line);
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-left: 16px;
+  }
+  .awaiting-row .pseudo-label {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 17px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .awaiting-row .pseudo-mark {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--line);
+    text-align: center;
+  }
+  .vote-awaiting.locked .awaiting-row .letter { color: var(--muted); }
+  .vote-awaiting.locked .awaiting-row .pseudo-label { color: var(--muted); }
+
+  /* ===== TOOLBAR ===== */
+  .presenter-toolbar {
+    margin-top: 24px;
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 4px;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .presenter-toolbar .label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+  .presenter-toolbar .divider {
+    width: 1px; height: 24px; background: rgba(255,255,255,0.15);
+  }
+  .presenter-toolbar button {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--paper);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .presenter-toolbar button:hover { background: rgba(255,255,255,0.15); }
+  .presenter-toolbar button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .presenter-toolbar button:disabled {
+    opacity: 0.3; cursor: not-allowed;
+  }
+  .presenter-toolbar .toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    user-select: none;
+  }
+  .presenter-toolbar .toggle input { display: none; }
+  .presenter-toolbar .toggle .switch {
+    width: 32px; height: 18px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 100px;
+    position: relative;
+    transition: background 0.2s;
+  }
+  .presenter-toolbar .toggle .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 14px; height: 14px;
+    background: var(--paper);
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+  .presenter-toolbar .toggle input:checked + .switch { background: var(--accent); }
+  .presenter-toolbar .toggle input:checked + .switch::after { transform: translateX(14px); }
+
+  /* ===== RECAP SLIDE — 4 tiles for the 4 vote questions ===== */
+  .recap-slide .slide-title {
+    font-size: clamp(28px, 4vw, 48px);
+    margin-bottom: 24px;
+  }
+  .recap-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 16px;
+  }
+  .recap-tile {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 22px;
+    min-height: 280px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .recap-tile.q-1 { border-top: 4px solid var(--accent); }
+  .recap-tile.q-2 { border-top: 4px solid var(--accent-2); }
+  .recap-tile.q-3 { border-top: 4px solid var(--accent-3); }
+  .recap-tile.q-4 { border-top: 4px solid var(--accent-4); }
+
+  .recap-tile.is-active {
+    box-shadow: 0 16px 40px rgba(0,0,0,0.12);
+    transform: translateY(-4px);
+  }
+
+  .recap-tile-header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .recap-tile-num {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 32px;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .recap-tile-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .recap-tile-question {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 16px;
+    line-height: 1.3;
+    margin-bottom: 16px;
+  }
+  .recap-tile-body {
+    height: 180px;
+    position: relative;
+  }
+  .recap-tile-cover {
+    position: absolute;
+    inset: 0;
+    background: var(--paper);
+    border-radius: 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 12px;
+    cursor: pointer;
+    transition: opacity 0.5s, transform 0.5s, background 0.3s;
+    z-index: 5;
+  }
+  .recap-tile-cover .cover-count {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 56px;
+    line-height: 1;
+  }
+  .recap-tile-cover .cover-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .recap-tile-cover .cover-hint {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-top: 4px;
+    opacity: 0.7;
+  }
+  .recap-tile.is-active .recap-tile-cover {
+    background: var(--ink);
+  }
+  .recap-tile.is-active .recap-tile-cover .cover-count { color: var(--paper); }
+  .recap-tile.is-active .recap-tile-cover .cover-label { color: rgba(255,255,255,0.5); }
+  .recap-tile.is-active .recap-tile-cover .cover-hint { color: var(--accent); opacity: 1; }
+  .recap-tile.is-revealed .recap-tile-cover {
+    opacity: 0;
+    transform: scale(1.05);
+    pointer-events: none;
+  }
+
+  /* Mini result inside tile */
+  .mini-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 0;
+  }
+  .mini-bar {
+    display: grid;
+    grid-template-columns: 24px 1fr 50px;
+    gap: 8px;
+    align-items: center;
+    opacity: 0;
+    animation: barReveal 0.5s forwards;
+  }
+  .mini-bar .letter {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 18px;
+    text-align: center;
+  }
+  .mini-bar .bar-track {
+    height: 24px;
+    background: var(--paper);
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .mini-bar .bar-fill {
+    height: 100%;
+    width: 0;
+    transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    background: var(--accent);
+  }
+  .mini-bar .bar-label {
+    position: absolute;
+    left: 8px; top: 50%;
+    transform: translateY(-50%);
+    font-family: 'Fraunces', serif;
+    font-size: 11px;
+    z-index: 2;
+    white-space: nowrap;
+  }
+  .mini-bar .count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .mini-bar.rank-1 .letter { color: var(--accent); }
+  .mini-bar.rank-1 .bar-fill { background: var(--accent); }
+  .mini-bar.rank-2 .bar-fill { background: var(--accent-2); }
+  .mini-bar.rank-3 .bar-fill { background: var(--muted); }
+
+  .recap-toolbar {
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 4px;
+    padding: 12px 18px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .recap-toolbar .progress {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+
+  /* ===== AUDIENCE ===== */
+  .audience-container {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 28px 24px;
+    min-height: calc(100vh - 52px);
+    display: flex;
+    flex-direction: column;
+  }
+  .audience-header {
+    margin-bottom: 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .audience-header .session {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .audience-header h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 28px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    margin-top: 8px;
+  }
+
+  .audience-prompt {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 22px;
+    line-height: 1.3;
+    margin-bottom: 20px;
+  }
+  .audience-q-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .word-input {
+    width: 100%;
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: white;
+    font-family: 'Fraunces', serif;
+    font-size: 18px;
+    margin-bottom: 12px;
+  }
+  .word-input:focus { outline: none; border-color: var(--accent); }
+  .submit-btn {
+    width: 100%;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    padding: 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  .submit-btn:hover { background: var(--accent); }
+  .submit-btn:disabled { opacity: 0.4; cursor: not-allowed; background: var(--muted); }
+
+  .vote-options { display: flex; flex-direction: column; gap: 10px; }
+  .vote-option {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    text-align: left;
+    font-family: inherit;
+  }
+  .vote-option:hover:not(:disabled) {
+    border-color: var(--accent);
+    transform: translateX(4px);
+  }
+  .vote-option:disabled { opacity: 0.5; cursor: not-allowed; }
+  .vote-option.selected {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper);
+  }
+  .vote-option .letter {
+    font-family: 'Fraunces', serif;
+    font-weight: 800;
+    font-size: 32px;
+    line-height: 1;
+  }
+  .vote-option .text {
+    font-family: 'Fraunces', serif;
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .audience-status {
+    margin-top: 16px;
+    padding: 14px;
+    border-radius: 4px;
+    text-align: center;
+    font-family: 'Fraunces', serif;
+    font-size: 15px;
+    line-height: 1.4;
+    display: none;
+  }
+  .audience-status.show { display: block; }
+  .audience-status.success { background: var(--accent-2); color: var(--paper); }
+  .audience-status.locked { background: var(--muted); color: var(--paper); }
+  .audience-status.pending { background: var(--line); color: var(--ink); }
+
+  .audience-progress {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+  }
+  .audience-progress .dot {
+    flex: 1; height: 3px;
+    background: var(--line);
+    border-radius: 2px;
+  }
+  .audience-progress .dot.done { background: var(--accent-2); }
+  .audience-progress .dot.current { background: var(--accent); }
+
+  .my-words {
+    margin-top: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .my-word {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+  }
+
+  /* ===== KIOSK ===== */
+  .kiosk-frame {
+    background: #1a1a1a;
+    padding: 30px;
+    min-height: calc(100vh - 52px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .kiosk-slide {
+    width: 100%;
+    max-width: 1100px;
+    aspect-ratio: 16 / 9;
+    background: var(--paper);
+    box-shadow: 0 40px 80px rgba(0,0,0,0.4);
+    overflow: hidden;
+  }
+  .kiosk-slide .slide-container { padding: 32px 40px; height: 100%; min-height: 0; }
+  .kiosk-frame .display-area { min-height: 320px; padding: 20px; }
+  .kiosk-frame .word-cloud { height: 320px; }
+  .kiosk-frame .holding { height: 320px; }
+  .kiosk-frame .holding .big-number { font-size: clamp(80px, 12vw, 140px); }
+  .kiosk-frame .vote-bars { padding: 4px 0; gap: 12px; }
+  .kiosk-frame .vote-bar { grid-template-columns: 44px 1fr 64px; gap: 12px; }
+  .kiosk-frame .vote-bar .letter { font-size: 30px; }
+  .kiosk-frame .vote-bar .bar-track { height: 36px; }
+  .kiosk-frame .vote-bar .count { font-size: 17px; }
+  .kiosk-frame .vote-awaiting-header { margin-bottom: 14px; padding-bottom: 10px; }
+  .kiosk-frame .vote-awaiting-header .live-count { font-size: 40px; }
+  .kiosk-frame .vote-awaiting-rows { gap: 12px; }
+  .kiosk-frame .awaiting-row { grid-template-columns: 44px 1fr 50px; gap: 12px; }
+  .kiosk-frame .awaiting-row .letter { font-size: 30px; }
+  .kiosk-frame .awaiting-row .pseudo-track { height: 36px; padding-left: 12px; }
+  .kiosk-frame .awaiting-row .pseudo-label { font-size: 14px; }
+  .kiosk-frame .awaiting-row .pseudo-mark { font-size: 17px; }
+  .kiosk-frame .slide-title { font-size: clamp(22px, 2.8vw, 36px); margin-bottom: 16px; }
+  .kiosk-frame .recap-tile-body { height: 130px; }
+  .kiosk-frame .recap-tile { min-height: 220px; padding: 16px; }
+  .kiosk-frame .recap-tile-num { font-size: 24px; }
+  .kiosk-frame .recap-tile-cover .cover-count { font-size: 44px; }
+
+  .kiosk-toolbar-wrap { width: 100%; max-width: 1100px; }
+
+  /* Sim panel */
+  .sim-panel {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 14px;
+    width: 240px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    z-index: 999;
+  }
+  .sim-panel h4 {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    color: var(--muted);
+  }
+  .sim-panel button {
+    width: 100%;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    padding: 7px;
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    margin-bottom: 5px;
+    border-radius: 2px;
+  }
+  .sim-panel button:hover { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+
+  /* ===== EMBED MODE — for ?embed=1 in URL ===== */
+  body.embed-mode { padding-top: 0; }
+  body.embed-mode .topbar { display: none; }
+  body.embed-mode .sim-panel { display: none; }
+  body.embed-mode .slide-container {
+    min-height: 100vh;
+    padding: 24px 32px;
+  }
+  body.embed-mode .display-area { min-height: 0; }
+  body.embed-mode .word-cloud,
+  body.embed-mode .holding { height: 50vh; }
+  body.embed-mode .vote-awaiting { height: 50vh; }
+  body.embed-mode .slide-title {
+    font-size: clamp(22px, 3vw, 36px);
+    margin-bottom: 16px;
+  }
+  /* When embedded, we still want the toolbar visible but more compact */
+  body.embed-mode .presenter-toolbar {
+    margin-top: 16px;
+    padding: 10px 14px;
+    font-size: 10px;
+  }
+  body.embed-mode .recap-toolbar {
+    padding: 10px 14px;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="brand">Live · Session ABC-123</span>
+  <span class="divider"></span>
+  <div class="mode-switcher">
+    <button data-mode="presenter" class="active">Presenter</button>
+    <button data-mode="audience">Audience</button>
+    <button data-mode="kiosk">Embed Preview</button>
+  </div>
+  <div class="slide-nav" id="slide-nav"></div>
+</div>
+
+<div class="view active" id="view-presenter">
+  <div class="slide-container" id="presenter-slide-content"></div>
+</div>
+
+<div class="view" id="view-audience">
+  <div class="audience-container" id="audience-content"></div>
+</div>
+
+<div class="view" id="view-kiosk">
+  <div class="kiosk-frame">
+    <div class="kiosk-slide">
+      <div class="slide-container" id="kiosk-slide-content"></div>
+    </div>
+    <div class="kiosk-toolbar-wrap" id="kiosk-toolbar-wrap"></div>
+  </div>
+</div>
+
+<div class="sim-panel">
+  <h4>Test Simulator</h4>
+  <button id="sim-one">+ 1 to current</button>
+  <button id="sim-burst">+ 5 to current</button>
+  <button id="sim-fill-all">Fill all questions</button>
+</div>
+
+<script>
+// =====================================================
+// SESSION CONFIG — 6 slides:
+//   1: word cloud (live reveal)
+//   2..5: 4 votes (silent collection)
+//   6: recap of the 4 votes
+// =====================================================
+const SESSION = {
+  code: 'ABC-123',
+  url: 'live.demo/abc',
+  questions: [
+    {
+      id: 'q1', type: 'word',
+      title: 'In one word, how does the future <em>feel</em>?',
+      prompt: 'In one word, how does the future feel?',
+    },
+    {
+      id: 'q2', type: 'vote',
+      title: 'Which approach should we <em>prioritize</em>?',
+      prompt: 'Which approach should we prioritize next quarter?',
+      options: {
+        A: 'Double down on existing customers',
+        B: 'Expand into a new market segment',
+        C: 'Invest in R&D and platform work',
+      },
+    },
+    {
+      id: 'q3', type: 'vote',
+      title: 'How should we <em>structure</em> the team?',
+      prompt: 'How should we structure the team?',
+      options: {
+        A: 'Stay as one team',
+        B: 'Split into two squads',
+        C: 'Three small pods',
+      },
+    },
+    {
+      id: 'q4', type: 'vote',
+      title: 'What\'s our biggest <em>risk</em>?',
+      prompt: 'What is our biggest risk this year?',
+      options: {
+        A: 'Slow execution',
+        B: 'Wrong strategy',
+        C: 'Talent loss',
+      },
+    },
+    {
+      id: 'q5', type: 'vote',
+      title: 'Where should we <em>meet</em> next?',
+      prompt: 'Where should the next offsite be?',
+      options: {
+        A: 'Lisbon',
+        B: 'Berlin',
+        C: 'Prague',
+      },
+    },
+  ],
+};
+
+// Slide indices: 0=Q1 (word), 1..4=Q2..Q5 (votes), 5=recap
+const N = SESSION.questions.length;       // 5 questions
+const RECAP_INDEX = N;                    // slide 6 (index 5)
+
+// The recap displays only the 4 vote questions (Q2..Q5)
+const RECAP_QUESTIONS = [1, 2, 3, 4];     // indices into questions[]
+
+const sampleWords = ['hopeful','uncertain','exciting','overwhelming','bright','chaotic','fast','strange','warm','digital','human','collaborative','automated','wild','blurry','open','accelerated','soft'];
+
+const state = {
+  currentSlide: 0,
+  presenterPreview: false,
+  questions: SESSION.questions.map(q => ({
+    ...q,
+    phase: 'pending',
+    revealedOnRecap: false,
+    words: [],
+    votes: q.type === 'vote' ? Object.fromEntries(Object.keys(q.options).map(k => [k, 0])) : null,
+    totalResponses: 0,
+    totalVotes: 0,
+    myVoted: false,
+    myWords: [],
+  })),
+  activeRecapTile: null,
+};
+
+state.questions[0].phase = 'collecting';
+
+// =====================================================
+// EMBED MODE — read URL parameters
+// e.g. ?embed=1&slide=2  → embed showing slide 3 (0-indexed)
+// =====================================================
+const urlParams = new URLSearchParams(window.location.search);
+const isEmbed = urlParams.get('embed') === '1';
+const slideParam = urlParams.get('slide');
+
+if (isEmbed) {
+  document.body.classList.add('embed-mode');
+  // Force kiosk view (the actual slide rendering, no dev chrome)
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-presenter').classList.add('active');
+}
+
+if (slideParam !== null) {
+  const n = parseInt(slideParam, 10);
+  if (!isNaN(n) && n >= 0 && n <= RECAP_INDEX) {
+    state.currentSlide = n;
+    // Mark all earlier questions as locked (for demo purposes — in production, they'd come from Firebase)
+    for (let i = 0; i < n && i < N; i++) {
+      if (state.questions[i].phase === 'pending') state.questions[i].phase = 'locked';
+    }
+    // Activate current
+    if (n < N && state.questions[n].phase === 'pending') {
+      state.questions[n].phase = 'collecting';
+    }
+    // Set preview default for this slide type
+    if (n < N) {
+      state.presenterPreview = state.questions[n].type === 'word';
+    }
+  }
+}
+
+// =====================================================
+// SLIDE NAVIGATION
+// =====================================================
+function buildSlideNav() {
+  const nav = document.getElementById('slide-nav');
+  nav.innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    const q = state.questions[i];
+    const btn = document.createElement('button');
+    btn.textContent = i + 1;
+    if (i === state.currentSlide) btn.classList.add('active');
+    const mark = document.createElement('span');
+    mark.className = 'type-mark ' + q.type;
+    btn.appendChild(mark);
+    btn.addEventListener('click', () => goToSlide(i));
+    nav.appendChild(btn);
+  }
+  const recapBtn = document.createElement('button');
+  recapBtn.textContent = '★';
+  recapBtn.title = 'Recap';
+  recapBtn.classList.add('is-recap');
+  if (state.currentSlide === RECAP_INDEX) recapBtn.classList.add('active');
+  recapBtn.addEventListener('click', () => goToSlide(RECAP_INDEX));
+  nav.appendChild(recapBtn);
+}
+
+function goToSlide(n) {
+  // Lock previous question if it's still collecting and it's a question slide
+  if (state.currentSlide < N) {
+    const q = state.questions[state.currentSlide];
+    if (q.phase === 'collecting') q.phase = 'locked';
+  }
+  state.currentSlide = n;
+  // Auto-start collecting on entering a pending question slide
+  if (n < N && state.questions[n].phase === 'pending') {
+    state.questions[n].phase = 'collecting';
+  }
+  // For Q1 (word cloud), preview is on by default — it's a live-reveal slide
+  // For votes, default preview off (silent collection)
+  if (n < N) {
+    state.presenterPreview = state.questions[n].type === 'word';
+  }
+  renderAll();
+}
+
+// =====================================================
+// MODE SWITCH
+// =====================================================
+document.querySelectorAll('.mode-switcher button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.mode;
+    document.querySelectorAll('.mode-switcher button').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + mode).classList.add('active');
+    renderAll();
+  });
+});
+
+// =====================================================
+// HELPERS
+// =====================================================
+function el(tag, props = {}, children = []) {
+  const e = document.createElement(tag);
+  Object.entries(props).forEach(([k, v]) => {
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(), v);
+    else e.setAttribute(k, v);
+  });
+  (Array.isArray(children) ? children : [children]).forEach(c => {
+    if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  });
+  return e;
+}
+
+function phasePillHtml(phase) {
+  const text = { pending: 'Not started', collecting: 'Collecting', locked: 'Locked', revealed: 'Revealed' }[phase];
+  return `<span class="phase-pill ${phase}">${text}</span>`;
+}
+
+// ----- WORD CLOUD -----
+function renderWordCloud(container, words) {
+  container.innerHTML = '';
+  if (!words.length) return;
+
+  const cloud = el('div', { class: 'word-cloud' });
+  container.appendChild(cloud);
+
+  const rect = cloud.getBoundingClientRect();
+  if (rect.width === 0) {
+    requestAnimationFrame(() => renderWordCloud(container, words));
+    return;
+  }
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+
+  const sorted = [...words].sort((a, b) => b.count - a.count);
+  const maxCount = sorted[0].count;
+  const placed = [];
+
+  sorted.forEach((w, i) => {
+    const scale = 0.4 + (w.count / maxCount) * 1.4;
+    const fontSize = Math.round(18 + scale * 26);
+    const estWidth = w.text.length * fontSize * 0.55;
+    const estHeight = fontSize * 1.1;
+
+    let placedPos = null;
+    for (let r = 0; r < 220 && !placedPos; r += 4) {
+      for (let theta = 0; theta < Math.PI * 2; theta += 0.3) {
+        const x = cx + r * Math.cos(theta);
+        const y = cy + r * Math.sin(theta);
+        const box = { x: x - estWidth/2, y: y - estHeight/2, w: estWidth, h: estHeight };
+        if (box.x < 0 || box.y < 0 || box.x + box.w > rect.width || box.y + box.h > rect.height) continue;
+        const overlaps = placed.some(p =>
+          !(box.x + box.w + 4 < p.x || box.x > p.x + p.w + 4 ||
+            box.y + box.h + 3 < p.y || box.y > p.y + p.h + 3)
+        );
+        if (!overlaps) { placedPos = { x, y, box }; break; }
+      }
+    }
+    if (!placedPos) return;
+    placed.push(placedPos.box);
+
+    const wEl = el('div', {
+      class: 'word',
+      style: `left:${placedPos.x}px;top:${placedPos.y}px;font-size:${fontSize}px;opacity:${0.6 + (w.count/maxCount)*0.4};animation-delay:${i*0.04}s${i===0 ? ';color:var(--accent)' : i===1 ? ';color:var(--accent-2)' : ''}`,
+    });
+    wEl.textContent = w.text;
+    cloud.appendChild(wEl);
+  });
+}
+
+// ----- VOTE BARS -----
+function renderVoteBars(container, q, opts = {}) {
+  container.innerHTML = '';
+  const wrap = el('div', { class: opts.mini ? 'mini-bars' : 'vote-bars' });
+  container.appendChild(wrap);
+
+  const sorted = Object.entries(q.votes).sort((a, b) => b[1] - a[1]);
+  const total = q.totalVotes;
+  const max = Math.max(...Object.values(q.votes), 1);
+
+  sorted.forEach(([letter, count], i) => {
+    const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+    const fillPct = (count / max) * 100;
+    const bar = el('div', {
+      class: (opts.mini ? 'mini-bar' : 'vote-bar') + ' rank-' + (i + 1),
+      style: `animation-delay:${i*0.15}s`,
+      html: `
+        <div class="letter">${letter}</div>
+        <div class="bar-track">
+          <div class="bar-fill"></div>
+          <div class="bar-label">${q.options[letter]}</div>
+        </div>
+        <div class="count">${count}${opts.mini ? '' : '<span class="pct">'+pct+'%</span>'}</div>
+      `,
+    });
+    wrap.appendChild(bar);
+    setTimeout(() => {
+      bar.querySelector('.bar-fill').style.width = fillPct + '%';
+    }, 200 + i * 150);
+  });
+}
+
+// ----- HOLDING -----
+const lastCounts = {};
+function renderHolding(container, q) {
+  const count = q.type === 'word' ? q.totalResponses : q.totalVotes;
+  const noun = q.type === 'word' ? (count === 1 ? 'response' : 'responses') : (count === 1 ? 'vote' : 'votes');
+
+  if (q.type === 'word') {
+    // Simple holding screen for word cloud (unchanged)
+    container.innerHTML = `
+      <div class="holding ${q.phase === 'locked' ? 'locked' : ''}">
+        <div class="big-number" data-q="${q.id}">${count}</div>
+        <div class="label">${q.phase === 'locked' ? 'Submissions closed' : noun + ' so far'}</div>
+        ${q.phase === 'collecting' ? '<div class="pulse-dots"><span></span><span></span><span></span></div>' : ''}
+      </div>
+    `;
+  } else {
+    // Vote: show choices visibly so presenter can see what's being voted on
+    const optionsHtml = Object.entries(q.options).map(([letter, text]) => `
+      <div class="awaiting-row">
+        <div class="letter">${letter}</div>
+        <div class="pseudo-track"><span class="pseudo-label">${text}</span></div>
+        <div class="pseudo-mark">?</div>
+      </div>
+    `).join('');
+
+    const statusLine = q.phase === 'locked'
+      ? '<strong>Closed</strong> Submissions ended'
+      : `<strong>Live <span class="dots"><span></span><span></span><span></span></span></strong> ${noun} so far`;
+
+    container.innerHTML = `
+      <div class="vote-awaiting ${q.phase === 'locked' ? 'locked' : ''}">
+        <div class="vote-awaiting-header">
+          <div class="live-count" data-q="${q.id}">${count}</div>
+          <div class="live-meta">${statusLine}</div>
+        </div>
+        <div class="vote-awaiting-rows">${optionsHtml}</div>
+      </div>
+    `;
+  }
+
+  if (count > (lastCounts[q.id] || 0)) {
+    const big = container.querySelector('.big-number, .live-count');
+    if (big) {
+      big.classList.add('bump');
+      setTimeout(() => big.classList.remove('bump'), 500);
+    }
+  }
+  lastCounts[q.id] = count;
+}
+
+// =====================================================
+// QUESTION SLIDE
+// =====================================================
+function renderQuestionSlide(host, suffix) {
+  const q = state.questions[state.currentSlide];
+  // For word cloud (Q1), live preview is the default mode.
+  // For votes, only show results when the presenter has revealed.
+  const showResults = q.phase === 'revealed' || (q.type === 'word' && state.presenterPreview) || state.presenterPreview;
+
+  const display = el('div', { class: 'display-area' });
+  if (showResults) {
+    if (q.type === 'word') renderWordCloud(display, q.words);
+    else renderVoteBars(display, q);
+  } else {
+    renderHolding(display, q);
+  }
+
+  const count = q.type === 'word' ? q.totalResponses : q.totalVotes;
+  const noun = q.type === 'word' ? (count === 1 ? 'response' : 'responses') : (count === 1 ? 'vote' : 'votes');
+
+  const joinPanel = el('div', {
+    class: 'join-panel',
+    html: `
+      <div class="label">Join at</div>
+      <div class="url" style="color:var(--accent);">${SESSION.url}</div>
+      <div class="qr-box" id="qr-${suffix}-${state.currentSlide}"></div>
+      <div class="code">${SESSION.code}</div>
+      <div class="stat"><strong>${count}</strong> ${noun}</div>
+    `,
+  });
+
+  const grid = el('div', { class: 'presenter-grid' }, [display, joinPanel]);
+
+  // Toolbar
+  const lockText = q.phase === 'locked' ? 'Reopen' : 'Close submissions';
+  const showRevealButton = q.type === 'vote'; // only votes have a "reveal here" — Q1 word cloud is always live
+  const revealText = q.phase === 'revealed' ? 'Hide on this slide' : 'Reveal on this slide';
+
+  const toolbar = el('div', { class: 'presenter-toolbar' });
+  toolbar.innerHTML = `
+    <span class="label">Slide ${state.currentSlide + 1} of ${N + 1}</span>
+    <span class="divider"></span>
+    ${q.type === 'vote' ? `
+      <label class="toggle">
+        <input type="checkbox" ${state.presenterPreview ? 'checked' : ''} data-action="preview">
+        <span class="switch"></span>
+        <span>Presenter peek</span>
+      </label>
+      <span class="divider"></span>
+    ` : ''}
+    <button data-action="lock">${lockText}</button>
+    ${showRevealButton ? `<button data-action="reveal" class="primary">${revealText}</button>` : ''}
+    <span class="divider"></span>
+    <button data-action="prev" ${state.currentSlide === 0 ? 'disabled' : ''}>← Prev</button>
+    <button data-action="next" class="primary">${state.currentSlide < N - 1 ? 'Next →' : 'Go to recap →'}</button>
+  `;
+
+  const previewToggle = toolbar.querySelector('[data-action="preview"]');
+  if (previewToggle) {
+    previewToggle.addEventListener('change', e => {
+      state.presenterPreview = e.target.checked;
+      renderAll();
+    });
+  }
+  toolbar.querySelector('[data-action="lock"]').addEventListener('click', () => {
+    q.phase = q.phase === 'locked' ? 'collecting' : 'locked';
+    renderAll();
+  });
+  const revealBtn = toolbar.querySelector('[data-action="reveal"]');
+  if (revealBtn) {
+    revealBtn.addEventListener('click', () => {
+      q.phase = q.phase === 'revealed' ? 'collecting' : 'revealed';
+      renderAll();
+    });
+  }
+  toolbar.querySelector('[data-action="prev"]').addEventListener('click', () => goToSlide(state.currentSlide - 1));
+  toolbar.querySelector('[data-action="next"]').addEventListener('click', () => goToSlide(state.currentSlide + 1));
+
+  host.innerHTML = '';
+  const labelText = q.type === 'word' ? 'Word cloud — Slide 1' : `Vote ${state.currentSlide} of 4 — Slide ${state.currentSlide + 1}`;
+  host.appendChild(el('div', {
+    class: 'slide-eyebrow',
+    html: `<span>${labelText}</span>${phasePillHtml(q.phase)}`,
+  }));
+  host.appendChild(el('h1', { class: 'slide-title', html: q.title }));
+  host.appendChild(grid);
+
+  if (suffix === 'presenter') host.appendChild(toolbar);
+  else return toolbar;
+}
+
+// =====================================================
+// RECAP SLIDE — only the 4 vote questions
+// =====================================================
+function renderRecapSlide(host, suffix) {
+  host.classList.add('recap-slide');
+  host.innerHTML = '';
+
+  host.appendChild(el('div', {
+    class: 'slide-eyebrow',
+    html: `<span>Recap — Slide 6</span><span class="phase-pill revealed">All votes</span>`,
+  }));
+  host.appendChild(el('h1', { class: 'slide-title', html: `Here's how <em>you</em> voted` }));
+
+  const grid = el('div', { class: 'recap-grid' });
+  RECAP_QUESTIONS.forEach((qIdx, tileIdx) => {
+    const q = state.questions[qIdx];
+    const tile = el('div', {
+      class: `recap-tile q-${tileIdx + 1} ${q.revealedOnRecap ? 'is-revealed' : ''} ${state.activeRecapTile === tileIdx ? 'is-active' : ''}`,
+      'data-tile': tileIdx,
+    });
+
+    const count = q.totalVotes;
+    const noun = count === 1 ? 'vote' : 'votes';
+
+    tile.appendChild(el('div', {
+      class: 'recap-tile-header',
+      html: `
+        <div class="recap-tile-num">Q${tileIdx + 1}</div>
+        <div class="recap-tile-meta">Vote · Slide ${qIdx + 1}</div>
+      `,
+    }));
+    tile.appendChild(el('div', { class: 'recap-tile-question', html: q.prompt }));
+
+    const body = el('div', { class: 'recap-tile-body' });
+    const inner = el('div', { style: 'position:absolute; inset:0;' });
+    renderVoteBars(inner, q, { mini: true });
+    body.appendChild(inner);
+
+    const cover = el('div', {
+      class: 'recap-tile-cover',
+      html: `
+        <div class="cover-count">${count}</div>
+        <div class="cover-label">${noun}</div>
+        ${state.activeRecapTile === tileIdx ? '<div class="cover-hint">Click to reveal →</div>' : ''}
+      `,
+    });
+    cover.addEventListener('click', () => {
+      if (state.activeRecapTile === tileIdx) {
+        q.revealedOnRecap = true;
+        const next = RECAP_QUESTIONS.findIndex((qq, i) => i > tileIdx && !state.questions[qq].revealedOnRecap);
+        state.activeRecapTile = next === -1 ? null : next;
+        renderAll();
+      } else if (!q.revealedOnRecap) {
+        state.activeRecapTile = tileIdx;
+        renderAll();
+      }
+    });
+    body.appendChild(cover);
+    tile.appendChild(body);
+    grid.appendChild(tile);
+  });
+  host.appendChild(grid);
+
+  // Recap toolbar
+  const revealedCount = RECAP_QUESTIONS.filter(qIdx => state.questions[qIdx].revealedOnRecap).length;
+  const totalRecap = RECAP_QUESTIONS.length;
+  const nextRecapTile = getNextRecapTile();
+
+  const toolbar = el('div', { class: 'recap-toolbar' });
+  toolbar.innerHTML = `
+    <span class="progress">${revealedCount} of ${totalRecap} revealed</span>
+    <span class="divider"></span>
+    <button data-action="reveal-next" class="primary" ${revealedCount === totalRecap ? 'disabled' : ''}>
+      ${revealedCount === 0 ? 'Reveal Q1 →' : revealedCount === totalRecap ? 'All revealed' : `Reveal Q${nextRecapTile + 1} →`}
+    </button>
+    <button data-action="reveal-all">Reveal all</button>
+    <button data-action="reset-recap">Reset</button>
+    <span class="divider"></span>
+    <button data-action="prev">← Back to Slide ${N}</button>
+  `;
+  toolbar.querySelector('[data-action="reveal-next"]').addEventListener('click', () => {
+    const tileIdx = getNextRecapTile();
+    if (tileIdx === -1) return;
+    if (state.activeRecapTile !== tileIdx) {
+      state.activeRecapTile = tileIdx;
+    } else {
+      const qIdx = RECAP_QUESTIONS[tileIdx];
+      state.questions[qIdx].revealedOnRecap = true;
+      const next = RECAP_QUESTIONS.findIndex((qq, i) => i > tileIdx && !state.questions[qq].revealedOnRecap);
+      state.activeRecapTile = next === -1 ? null : next;
+    }
+    renderAll();
+  });
+  toolbar.querySelector('[data-action="reveal-all"]').addEventListener('click', () => {
+    RECAP_QUESTIONS.forEach(qIdx => state.questions[qIdx].revealedOnRecap = true);
+    state.activeRecapTile = null;
+    renderAll();
+  });
+  toolbar.querySelector('[data-action="reset-recap"]').addEventListener('click', () => {
+    RECAP_QUESTIONS.forEach(qIdx => state.questions[qIdx].revealedOnRecap = false);
+    state.activeRecapTile = null;
+    renderAll();
+  });
+  toolbar.querySelector('[data-action="prev"]').addEventListener('click', () => goToSlide(N - 1));
+
+  if (suffix === 'presenter') host.appendChild(toolbar);
+  else return toolbar;
+}
+
+function getNextRecapTile() {
+  return RECAP_QUESTIONS.findIndex(qIdx => !state.questions[qIdx].revealedOnRecap);
+}
+
+// =====================================================
+// AUDIENCE
+// =====================================================
+function renderAudience() {
+  const host = document.getElementById('audience-content');
+  host.innerHTML = '';
+
+  const phaseText = { pending: 'Waiting', collecting: 'Open', locked: 'Closed', revealed: 'Revealed' };
+  const isRecap = state.currentSlide === RECAP_INDEX;
+  const q = isRecap ? null : state.questions[state.currentSlide];
+  const headerText = isRecap ? 'Final Results' : phaseText[q.phase];
+
+  host.appendChild(el('div', {
+    class: 'audience-header',
+    html: `
+      <div class="session"><span>Session ${SESSION.code}</span><span>${headerText}</span></div>
+      <h1>${isRecap ? "That's a wrap" : 'Your input matters'}</h1>
+    `,
+  }));
+
+  // Progress dots
+  const dots = el('div', { class: 'audience-progress' });
+  state.questions.forEach((qq, i) => {
+    const dot = el('div', { class: 'dot' });
+    if (state.currentSlide === i) dot.classList.add('current');
+    else if (i < state.currentSlide || qq.phase !== 'pending') dot.classList.add('done');
+    dots.appendChild(dot);
+  });
+  host.appendChild(dots);
+
+  if (isRecap) {
+    host.appendChild(el('div', {
+      class: 'audience-status pending show',
+      html: 'Watch the screen — vote results coming up one by one.',
+    }));
+    return;
+  }
+
+  const slideTypeLabel = q.type === 'word' ? 'Word cloud' : `Vote ${state.currentSlide} of 4`;
+  host.appendChild(el('div', {
+    class: 'audience-q-num',
+    html: `${slideTypeLabel} · Slide ${state.currentSlide + 1}`,
+  }));
+  host.appendChild(el('p', { class: 'audience-prompt' }, q.prompt));
+
+  if (q.type === 'word') {
+    const disabled = q.phase !== 'collecting';
+    const input = el('input', {
+      type: 'text',
+      class: 'word-input',
+      placeholder: 'type a single word…',
+      maxlength: '20',
+      ...(disabled ? { disabled: 'disabled' } : {}),
+    });
+    const btn = el('button', { class: 'submit-btn', ...(disabled ? { disabled: 'disabled' } : {}) }, 'Send word');
+    btn.addEventListener('click', () => {
+      const v = input.value.trim();
+      if (!v || q.phase !== 'collecting') return;
+      submitWord(q, v);
+      input.value = '';
+      renderAll();
+    });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') btn.click(); });
+    host.appendChild(input);
+    host.appendChild(btn);
+
+    if (q.myWords.length) {
+      const chips = el('div', { class: 'my-words' });
+      q.myWords.forEach(w => chips.appendChild(el('span', { class: 'my-word' }, w)));
+      host.appendChild(chips);
+    }
+  } else {
+    const opts = el('div', { class: 'vote-options' });
+    Object.entries(q.options).forEach(([letter, text]) => {
+      const disabled = q.phase !== 'collecting' || q.myVoted;
+      const btn = el('button', {
+        class: 'vote-option',
+        ...(disabled ? { disabled: 'disabled' } : {}),
+      });
+      btn.innerHTML = `<span class="letter">${letter}</span><span class="text">${text}</span>`;
+      btn.addEventListener('click', () => {
+        if (q.phase !== 'collecting' || q.myVoted) return;
+        submitVote(q, letter);
+        renderAll();
+      });
+      opts.appendChild(btn);
+    });
+    host.appendChild(opts);
+  }
+
+  let statusMsg = null;
+  if (q.phase === 'locked') statusMsg = { cls: 'locked', text: 'Submissions closed.' };
+  else if (q.phase === 'revealed') statusMsg = { cls: 'success', text: 'Results are on screen.' };
+  else if (q.myVoted) statusMsg = { cls: 'success', text: 'Vote recorded.' };
+
+  if (statusMsg) {
+    host.appendChild(el('div', { class: `audience-status ${statusMsg.cls} show` }, statusMsg.text));
+  }
+}
+
+// =====================================================
+// SUBMISSIONS
+// =====================================================
+function submitWord(q, text) {
+  if (q.phase !== 'collecting') return;
+  text = text.trim().toLowerCase();
+  if (!text) return;
+  const ex = q.words.find(w => w.text === text);
+  if (ex) ex.count++;
+  else q.words.push({ text, count: 1 });
+  q.totalResponses++;
+  q.myWords.push(text);
+}
+function submitVote(q, letter) {
+  if (q.phase !== 'collecting' || q.myVoted) return;
+  q.votes[letter]++;
+  q.totalVotes++;
+  q.myVoted = true;
+}
+
+// =====================================================
+// MASTER RENDER
+// =====================================================
+function renderAll() {
+  buildSlideNav();
+
+  const pHost = document.getElementById('presenter-slide-content');
+  pHost.classList.remove('recap-slide');
+  if (state.currentSlide === RECAP_INDEX) renderRecapSlide(pHost, 'presenter');
+  else renderQuestionSlide(pHost, 'presenter');
+
+  const kHost = document.getElementById('kiosk-slide-content');
+  const kToolbarWrap = document.getElementById('kiosk-toolbar-wrap');
+  kHost.classList.remove('recap-slide');
+  let kToolbar;
+  if (state.currentSlide === RECAP_INDEX) kToolbar = renderRecapSlide(kHost, 'kiosk');
+  else kToolbar = renderQuestionSlide(kHost, 'kiosk');
+  kToolbarWrap.innerHTML = '';
+  if (kToolbar) kToolbarWrap.appendChild(kToolbar);
+
+  renderAudience();
+
+  ['presenter', 'kiosk'].forEach(s => {
+    const id = `qr-${s}-${state.currentSlide}`;
+    const target = document.getElementById(id);
+    if (target && !target.dataset.rendered) {
+      new QRCode(target, {
+        text: window.location.href + '#join=' + SESSION.code,
+        width: s === 'kiosk' ? 90 : 120,
+        height: s === 'kiosk' ? 90 : 120,
+        colorDark: '#0a0a0a',
+        colorLight: '#ffffff',
+      });
+      target.dataset.rendered = '1';
+    }
+  });
+}
+
+// =====================================================
+// SIMULATOR
+// =====================================================
+function simOne(qIdx) {
+  const i = qIdx !== undefined ? qIdx : state.currentSlide;
+  if (i >= N) return;
+  const q = state.questions[i];
+  if (q.phase !== 'collecting') q.phase = 'collecting';
+  if (q.type === 'word') {
+    submitWord(q, sampleWords[Math.floor(Math.random() * sampleWords.length)]);
+  } else {
+    const keys = Object.keys(q.options);
+    const weighted = [];
+    keys.forEach((k, idx) => {
+      const weight = idx === 1 ? 3 : idx === 0 ? 2 : 1;
+      for (let j = 0; j < weight; j++) weighted.push(k);
+    });
+    q.votes[weighted[Math.floor(Math.random() * weighted.length)]]++;
+    q.totalVotes++;
+  }
+}
+
+document.getElementById('sim-one').addEventListener('click', () => { simOne(); renderAll(); });
+document.getElementById('sim-burst').addEventListener('click', () => {
+  for (let i = 0; i < 5; i++) setTimeout(() => { simOne(); renderAll(); }, i * 120);
+});
+document.getElementById('sim-fill-all').addEventListener('click', () => {
+  state.questions.forEach((q, idx) => {
+    const fillCount = q.type === 'word' ? 18 : 12;
+    for (let i = 0; i < fillCount; i++) simOne(idx);
+    if (q.phase === 'collecting' && idx !== state.currentSlide) q.phase = 'locked';
+  });
+  renderAll();
+});
+
+renderAll();
+window.addEventListener('resize', renderAll);
+</script>
+</body>
+</html>
